@@ -1,0 +1,87 @@
+# Spike de AWS Amplify Gen 3
+
+**Estado:** propuesta · **Rama:** `chore/amplify-gen3-spike` · **Fecha:** 2026-12-13
+
+## Objetivo
+
+Decidir con datos si fitnerd puede migrar por etapas a AWS Amplify Gen 3 (relanzado el 30 de noviembre de 2026) para consolidar en AWS y bajar el coste actual (unos 10-11 USD al mes de la instancia EC2) a casi cero con el plan Basic ($0).
+
+El resultado es una ADR en `docs/sdd/decisions/` con una decisión de ir o no ir por etapa. La ADR pasa a «Aceptada» solo con la aprobación explícita del usuario.
+
+## Restricciones
+
+- Pagar un plan de Amplify (Pro, 20 USD al mes, o superior) **no es una opción**. Si el plan Basic no se sostiene, la respuesta es quedarse en EC2.
+- Forzar el restablecimiento de contraseña de todos los usuarios es aceptable.
+- Los usuarios de Google Sign-In no deben perder su cuenta ni duplicarla.
+- El spike no toca producción ni este repositorio más allá de este documento y la ADR. Los experimentos viven en una app de Amplify aparte, en una cuenta de AWS de pruebas.
+
+## Qué sabemos y qué no (documentación oficial, 2026-12-13)
+
+**Confirmado:**
+- Hosting de SPA con Vite, SSR, vistas previas, reversión en un paso y dominios propios (hasta 100 por app, sin comodines, solo hacia entornos de Amplify).
+- PostgreSQL 17 gestionado con `vector` (pgvector 0.8.x), `pg_trgm`, `unaccent`, `fuzzystrmatch` y `citext`. No permite `pg_cron`, `dblink` ni `postgres_fdw`.
+- Better Auth gestionado: correo y contraseña, Google y otros proveedores sociales, OAuth 2.0/OIDC propio, SMTP propio para correos, `trustedOrigins` para un frontend en otro dominio.
+- Funciones Lambda de Node en la cuenta propia, con URL de función y programación con EventBridge.
+- Plan Basic: 2 backends, 2 entornos por app, 1 GiB de base de datos por rama, sin recuperación a un punto en el tiempo.
+
+**No documentado (lo que cubre el spike):**
+- Si hace falta una acción para que el backend de Basic no se pause tras 7 días sin uso («una petición no lo reanuda»).
+- Si Better Auth vincula a un usuario importado con su cuenta de Google por correo verificado.
+- Importar usuarios sin contraseña, o importar hashes de contraseña.
+- Verificar tokens de Amplify desde fuera (no hay JWKS documentado).
+- Versión de runtime, tiempo máximo y memoria de las Lambda, y acceso a Redis (no se menciona).
+- Hospedar un backend en Python o en contenedor (no se menciona).
+
+## Preguntas del spike
+
+Cada una termina en PASA o FALLA, con evidencia (comando, salida y fecha) en la tabla de resultados.
+
+| # | Pregunta | Criterio de éxito | Fallo implica |
+|---|---|---|---|
+| Q1 | ¿Un ping periódico (GitHub Actions con cron o EventBridge) evita la pausa de 7 días del plan Basic? | Tras 8 días o más con solo el ping, el backend sigue activo y responde. | Sin solución gratuita: no hay migración de base de datos ni de auth a Basic. |
+| Q2 | ¿Se cargan `foods`, `catalog_foods` y `chunks` (con `vector`) con `\copy`, y se construyen los índices HNSW dentro de 1 GiB? | Carga completa, índices creados y una búsqueda de ejemplo devuelve resultados. | La base de datos no cabe en Basic. |
+| Q3 | ¿Better Auth vincula un usuario importado con su correo a un inicio de sesión de Google, sin crear un duplicado? | El mismo correo entra con Google y conserva el mismo id. | Habría que migrar los usuarios de Google a mano o aceptar cuentas nuevas. |
+| Q4 | ¿Se pueden crear usuarios sin contraseña (los de solo Google) por una vía documentada? | Usuario creado sin contraseña, y puede entrar con Google. | Los usuarios de solo Google tendrían que registrarse de nuevo. |
+| Q5 | ¿Las Lambda cumplen la latencia (arranque en frío y conexión a Postgres) y qué runtime, tiempo máximo y memoria dan? | Arranque en frío y conexión por debajo de unos 3 s; valores anotados. | La reescritura del backend en Lambda no es viable tal cual. |
+| Q6 | ¿La SPA de Vite funciona en un dominio propio, con `trustedOrigins` y el inicio de sesión con Google desde ese dominio? | Compila, sirve y inicia sesión en un dominio de pruebas. | La Etapa 1 (frontend) no es viable. |
+
+Q1 es la más lenta: arranca primero y corre en paralelo con el resto.
+
+## Etapas candidatas (se confirman o descartan con los resultados)
+
+0. **Spike** (este documento).
+1. **Frontend en Amplify Hosting.** Solo cambia el alojamiento; Flask y Supabase siguen igual. Marcha atrás: cambio de DNS.
+2. **Reescribir el backend en Node sobre Lambda**, todavía contra Supabase y con el JWT actual, por áreas y con las dos pilas en paralelo. Aquí desaparece la instancia EC2.
+3. **Corte único de base de datos y auth** a Amplify, con restablecimiento forzado de contraseñas y la migración de usuarios de Google.
+4. **Retirada** de EC2, Redis, Caddy y Supabase.
+
+Mover auth y base de datos antes del backend se descarta: Flask quedaría acoplado a Amplify sin soporte documentado (tokens sin JWKS, conexión a Postgres con credenciales de AWS y sin RLS) y el coste de EC2 no bajaría.
+
+## Requisitos previos de Google
+
+El flujo actual usa Google Identity Services (token de ID verificado en Flask, vinculado por correo verificado). Better Auth usa el flujo de redirección OAuth. Antes de la Etapa 3 hay que añadir URIs de redirección y orígenes autorizados al cliente OAuth y, si sigue en modo de pruebas, publicar la pantalla de consentimiento.
+
+## Entorno del spike
+
+- AWS CLI v2 con el subcomando `aws amplifygen3` y Node.js 24 o superior (requisitos de la documentación).
+- La cuenta de AWS de pruebas se anota fuera del repositorio.
+- Nada de secretos, claves ni identificadores de cuenta en este repositorio.
+
+## Resultados
+
+| # | Resultado | Evidencia | Fecha |
+|---|---|---|---|
+| Q1 | pendiente | | |
+| Q2 | pendiente | | |
+| Q3 | pendiente | | |
+| Q4 | pendiente | | |
+| Q5 | pendiente | | |
+| Q6 | pendiente | | |
+
+## Fuentes
+
+- https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html
+- https://aws.amazon.com/about-aws/whats-new/2026/11/reintroducing-aws-amplify-for-web-apps/
+- https://aws.amazon.com/amplify/pricing/
+- https://docs.amplify.aws/reference/maintenance-policy/
+- https://github.com/aws-amplifygen3/amplifygen3/tree/main/roadmap
