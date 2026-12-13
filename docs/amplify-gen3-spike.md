@@ -71,12 +71,36 @@ El flujo actual usa Google Identity Services (token de ID verificado en Flask, v
 
 | # | Resultado | Evidencia | Fecha |
 |---|---|---|---|
-| Q1 | pendiente | | |
+| Q1 | en curso | Ver «Q1: método y bitácora» | 2026-12-13 |
 | Q2 | pendiente | | |
 | Q3 | pendiente | | |
 | Q4 | pendiente | | |
 | Q5 | pendiente | | |
 | Q6 | pendiente | | |
+
+## Q1: método y bitácora
+
+**Hallazgo (2026-12-13):** `aws amplifygen3 app get --app <app>` devuelve `Backend.DatabaseUsage.LastUsedAt`, redondeado a la hora. Es muy probable que sea lo que mide la regla de los 7 días, así que se puede probar qué tipo de petición cuenta sin esperar 8 días.
+
+**Apps de prueba** (región `us-east-1`, plan Basic, entorno `production`, una migración con la tabla `public.ping`):
+
+| App | Papel |
+|---|---|
+| `spike-ping` | Recibe peticiones periódicas |
+| `spike-control` | No recibe ninguna: sirve para ver si la pausa llega de verdad |
+
+Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en una carpeta temporal fuera del repositorio.
+
+**Pruebas por franja horaria** (una sola clase de petición por franja, para distinguir cuál mueve `LastUsedAt`):
+1. `GET /health` del backend, sin credenciales.
+2. Petición a la Data API con la clave publicable (devuelve 401 mientras la tabla no tenga permisos para el rol anónimo).
+3. Petición a la Data API que sí devuelva datos (requiere permisos o un usuario).
+4. `aws amplifygen3 db query`, que usa credenciales de AWS.
+
+**Después:** una vez que se sepa qué petición cuenta, se programa un ping periódico (GitHub Actions con cron o EventBridge) y se deja correr hasta pasar los 7 días.
+
+**Bitácora:**
+- 2026-12-13 17:02: `/health` y una petición con la clave publicable (401) en `spike-ping`. La franja de las 17:00 ya contenía el despliegue, así que no distingue nada. Siguiente comprobación a partir de las 18:00.
 
 ## Fuentes
 
