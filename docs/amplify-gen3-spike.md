@@ -102,6 +102,15 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 **Bitácora:**
 - 2026-12-13 17:02: `/health` y una petición con la clave publicable (401) en `spike-ping`. La franja de las 17:00 ya contenía el despliegue, así que no distingue nada. Siguiente comprobación a partir de las 18:00.
 
+- 2026-12-13 21:06: ambas apps seguían en `17:15` (casi 4 h sin actividad). La granularidad de `LastUsedAt` es de 5 minutos, no de una hora.
+- 2026-12-13 21:07: un solo `GET /health` del backend de `spike-ping`. A las 21:10 `LastUsedAt` pasó a `21:10`; `spike-control` siguió en `17:15`.
+- 2026-12-13 21:11: solo `aws amplifygen3 backend info` sobre `spike-control` (sin `/health`): `LastUsedAt` no se movió en 8 minutos. Consultar `app get` y `backend info` no cuenta como uso.
+- 2026-12-13 21:19: un `GET /health` a `spike-control`: `LastUsedAt` pasó a `21:20`.
+
+**Conclusión provisional:** `GET https://<app>.backend.amplify.app/health`, sin credenciales, cuenta como uso del backend. Un ping periódico gratuito a ese endpoint es el candidato. Falta confirmar que evita la pausa de 7 días, que es lo que decide Q1.
+
+**Contaminación del control:** `spike-control` recibió un `/health` a las 21:20 del 2026-12-13, así que su cuenta de 7 días empieza ahí (pausa esperada hacia el 2026-12-20 21:20 si la regla es la documentada). `spike-ping` recibirá el ping periódico.
+
 ## Fuentes
 
 - https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html
