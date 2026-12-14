@@ -74,7 +74,7 @@ El flujo actual usa Google Identity Services (token de ID verificado en Flask, v
 | Q1 | en curso | Ver «Q1: método y bitácora» | 2026-12-13 |
 | Q2 | PASA | Ver «Q2: método y resultados» | 2026-12-14 |
 | Q3 | PASA | Con la vinculación activada y `trustedProviders: ["google"]`, entrar con Google con el mismo correo de un usuario de correo y contraseña verificado devolvió ese mismo id (`SrDiYW5…`) y no creó un segundo usuario. | Probado el 2026-12-14 con un cliente OAuth de prueba en producción. |
-| Q4 | pendiente | | |
+| Q4 | PASA | `admin.createUser` sin contraseña y con `emailVerified: true` creó el usuario; entrar con Google le llevó a esa misma cuenta (mismo id, sin duplicado). El correo de restablecimiento llegó con el enlace correcto. | Probado el 2026-12-14. Los hashes de contraseña no se pueden importar: los usuarios de correo y contraseña tendrán que restablecerla. |
 | Q5 | PASA con reservas | Ver «Q5: método y resultados» | 2026-12-13 |
 | Q6 | PASA PARCIALMENTE | Una SPA estática en `*.amplify.app` inició sesión con Google contra el backend `*.backend.amplify.app`, y la cookie de sesión funcionó entre ambos dominios. | Dominio propio y `trustedOrigins` **no se probaron**, por decisión del usuario (innecesario; se verá con el dominio real en la Etapa 1). Riesgo residual: bajo, según la documentación. |
 
@@ -176,7 +176,15 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 - **Notas:** hace falta el encabezado `apikey` (clave publicable) en cada llamada a `/auth/*`; el estado del inicio de sesión va en una cookie, así que la URL de Google no se puede generar con curl y abrirla aparte. `backend user get` no admite el correo como argumento posicional.
 - **Q4 sigue solo en la documentación:** `admin.createUser` sin contraseña (cliente `createServerAdmin`), hashes no importables.
 
-## Q4: lo que dice la documentación (sin probar todavía)
+## Q4: resultados (2026-12-14)
+
+- **Método:** script local de Node (`createServerAdmin` de `@aws-amplifygen3/auth-js/server`, firmado con SigV4 con las credenciales del perfil; no hizo falta una Lambda). Se borró el usuario de la prueba Q3 y se creó otro con `admin.createUser({ email, name, data: { emailVerified: true } })`, sin contraseña.
+- **Google:** entrar con Google devolvió el id del usuario creado sin contraseña, sin duplicados.
+- **Restablecimiento:** `POST /auth/request-password-reset` con `redirectTo` en un origen de confianza devolvió 200 y llegó un correo («Reset your password», remitente `<appName> <no-reply@mail.amplify.app>`) con el enlace `<redirectTo>?token=…`. No se completó el cambio de contraseña (`POST /auth/reset-password`): es el flujo estándar de Better Auth y la pantalla `/reset` tendría que construirla el frontend.
+- **Trampa:** al declarar `backend.auth` solo con `socialProviders`, `emailAndPassword` queda **desactivado** (`GET /auth/methods` lo muestra) y el restablecimiento responde `RESET_PASSWORD_DISABLED`. Hay que poner `"emailAndPassword": { "enabled": true }`. También conviene fijar `appName` (si no, el correo dice «App»).
+- **Límites:** los correos salen de `mail.amplify.app` con la plantilla integrada; personalizarlos (o enviarlos desde el dominio propio) exige `platform.customEmail.smtp`. No se midió ningún límite de envío.
+
+## Notas de la documentación (Q3, Q4 y Q6; ya probadas salvo el dominio propio)
 
 - **Q3, vinculación por correo:** está desactivada por defecto. Se activa con `"account": { "accountLinking": { "enabled": true, "trustedProviders": ["google"] } }` en el bloque `auth`. Vincula solo si el usuario existente tiene el correo verificado (`aws amplifygen3 backend user edit --email-verified`) y Google lo da por verificado o está en `trustedProviders`; si no, el inicio de sesión falla con `account_not_linked`.
 - **Q4, usuarios sin contraseña:** desde código de servidor, `admin.createUser({ email, name, data: { emailVerified: true } })` sin contraseña (cliente creado con `createServerAdmin`). La CLI siempre pide contraseña (se puede usar una aleatoria). **Los hashes no se pueden importar:** se crea el usuario sin contraseña y se pide un restablecimiento (el enlace dura 3600 s por defecto).
