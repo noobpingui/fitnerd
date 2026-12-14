@@ -111,6 +111,12 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 
 **Contaminación del control:** `spike-control` recibió un `/health` a las 21:20 del 2026-12-13, así que su cuenta de 7 días empieza ahí (pausa esperada hacia el 2026-12-20 21:20 si la regla es la documentada). `spike-ping` recibirá el ping periódico.
 
+- 2026-12-13 21:35 (hora local; 03:35 UTC del 14): repositorio privado `noobpingui/amplify-keepalive-spike` con un workflow de GitHub Actions (`cron: "17 */12 * * *"` y ejecución manual) que hace `GET https://spike-ping.backend.amplify.app/health` y falla si no responde 200. Primera ejecución manual: HTTP 200 en 3,96 s (arranque en frío tras estar inactivo, dato útil para Q5). Solo pinguea `spike-ping`; `spike-control` no recibe nada.
+
+**Qué se espera:** hacia el 2026-12-20 hay que comparar `Backend.Status` de ambas apps (`aws amplifygen3 app get`). Si `spike-control` está `PAUSED` y `spike-ping` sigue `READY`, Q1 PASA. Si las dos se pausan, FALLA (y no hay migración a Basic). Si ninguna se pausa, la regla documentada no se aplica como dice y se anota igual.
+
+**Limpieza al terminar el spike:** borrar el repositorio, y `aws amplifygen3 app delete --app spike-ping --yes` y lo mismo con `spike-control`.
+
 ## Fuentes
 
 - https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html
