@@ -72,7 +72,7 @@ El flujo actual usa Google Identity Services (token de ID verificado en Flask, v
 | # | Resultado | Evidencia | Fecha |
 |---|---|---|---|
 | Q1 | en curso | Ver «Q1: método y bitácora» | 2026-12-13 |
-| Q2 | pendiente | | |
+| Q2 | PASA | Ver «Q2: método y resultados» | 2026-12-14 |
 | Q3 | pendiente | | |
 | Q4 | pendiente | | |
 | Q5 | pendiente | | |
@@ -116,6 +116,30 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 **Qué se espera:** hacia el 2026-12-20 hay que comparar `Backend.Status` de ambas apps (`aws amplifygen3 app get`). Si `spike-control` está `PAUSED` y `spike-ping` sigue `READY`, Q1 PASA. Si las dos se pausan, FALLA (y no hay migración a Basic). Si ninguna se pausa, la regla documentada no se aplica como dice y se anota igual.
 
 **Limpieza al terminar el spike:** borrar el repositorio, y `aws amplifygen3 app delete --app spike-ping --yes` y lo mismo con `spike-control`.
+
+## Q2: método y resultados
+
+**Método.** Los datos salen de la base local (fitnerd-postgres-1, pgvector/pg18), solo lectura: `foods` 8.262 filas y `catalog_foods` 261 (coinciden con producción), `videos` 140 y `transcript_chunks` 158 (corpus antiguo, no el de 35 vídeos y 66 fragmentos de producción; es una muestra de forma y tamaño). Se exportan con `COPY … TO STDOUT` a CSV (los embeddings van como texto: `foods.csv` pesa 106 MB). Se despliega a **`preview` de `spike-ping`** (rama propia, base vacía) una migración con las cuatro tablas y `create extension if not exists "vector" with schema extensions`. La carga usa `aws amplifygen3 db query … "\copy … from stdin with (format csv, header true)" < archivo.csv`. Los índices HNSW se crean después de cargar. No se usó `spike-control` para no mover su reloj de 7 días.
+
+**Resultados (2026-12-14):**
+
+| Comprobación | Resultado |
+|---|---|
+| Migración con `create extension vector` | Aplicada a la primera, versión pgvector **0.8.1** sobre **PostgreSQL 17.9** |
+| Carga `videos` / `transcript_chunks` / `catalog_foods` / `foods` | 140 / 158 / 261 / 8.262 filas, iguales al origen; `foods` (106 MB de CSV) en 14 s |
+| Índices `hnsw (embedding vector_cosine_ops)` en `foods` y `transcript_chunks` | Creados (65 MB y 1,2 MB) |
+| Tamaño total de la base con los dos índices HNSW | **123 MB** de 1 GiB (unos 12 %) |
+| Vecinos más cercanos de «Onions, raw» (5 resultados) | Idénticos a la base local, mismos ids y distancias |
+| Plan de ejecución con `enable_seqscan = off` | Usa `Index Scan using ix_foods_embedding_hnsw` |
+
+**Notas para el plan de migración:**
+- El tipo y los operadores de pgvector viven en el esquema `extensions`: hay que calificarlos (`extensions.vector(1024)`, `extensions.vector_cosine_ops`) o poner `set search_path = public, extensions` en cada conexión. El código que hoy usa `<=>` sin esquema necesita ese ajuste.
+- La carga y el esquema funcionan con `\copy` sin `pg_dump`; no se probó restaurar un volcado completo (previsiblemente falla por roles y propietarios, según la documentación).
+- `db query` y `db dump` ejecutan `psql` en un contenedor de Docker (imagen del backend de Amplify, versión 1.2.1), así que hace falta Docker.
+- Las búsquedas híbridas actuales (texto con `tsvector` y vectores con fusión RRF) no se probaron; el índice GIN de `search_vector` se creó y se cargó sin problemas.
+- La base de `preview` en `spike-ping` queda con estos datos hasta el final del spike.
+
+**Efecto en Q1:** la actividad de Q2 se hizo en `preview` de `spike-ping` el 2026-12-14. Si `spike-ping` sigue `READY` el 2026-12-20, no se podrá atribuir solo al ping; el veredicto de Q1 se lee a partir del **2026-12-21**, siete días después del último uso que no sea el ping.
 
 ## Fuentes
 
