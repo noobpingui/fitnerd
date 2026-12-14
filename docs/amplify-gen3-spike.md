@@ -75,7 +75,7 @@ El flujo actual usa Google Identity Services (token de ID verificado en Flask, v
 | Q2 | PASA | Ver «Q2: método y resultados» | 2026-12-14 |
 | Q3 | pendiente | | |
 | Q4 | pendiente | | |
-| Q5 | pendiente | | |
+| Q5 | PASA con reservas | Ver «Q5: método y resultados» | 2026-12-13 |
 | Q6 | pendiente | | |
 
 ## Q1: método y bitácora
@@ -140,6 +140,40 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 - La base de `preview` en `spike-ping` queda con estos datos hasta el final del spike.
 
 **Efecto en Q1:** la actividad de Q2 se hizo en `preview` de `spike-ping` el 2026-12-14. Si `spike-ping` sigue `READY` el 2026-12-20, no se podrá atribuir solo al ping; el veredicto de Q1 se lee a partir del **2026-12-21**, siete días después del último uso que no sea el ping.
+
+## Q5: método y resultados
+
+**Método.** Una función Lambda de sonda (`spike-ping-probe`) desplegada con AWS SAM (la vía que documenta Amplify) en una pila de CloudFormation en la cuenta de pruebas: Node 24 (`nodejs24.x`), arm64, 512 MB, tiempo máximo de 30 s, sin URL pública (solo se invoca con `aws lambda invoke`). Usa `@aws-amplifygen3/db-js` (`createDatabaseConnector` y `pgConfig`) con `pg.Pool` contra la base de `preview` de `spike-ping`, la de Q2. Mide el arranque en frío, el token IAM, la conexión, consultas y el acceso a internet.
+
+**Resultados (2026-12-13, hora local UTC-6):**
+
+| Medida | Resultado |
+|---|---|
+| Arranque en frío de la Lambda (`Init Duration`) | 190-260 ms |
+| Primera llamada en frío, total (token, conexión y consultas) | unos 2,5 s de ejecución (2,7 s facturados) |
+| Token IAM (`mintToken`) en frío | 0,86-0,94 s |
+| Conexión a Postgres en frío | 1,5 s (1,9 s tras 6 min de inactividad de la base) |
+| `select 1`, `count(*)` de `foods`, vecinos más cercanos con HNSW | 3-6 ms, 3-20 ms y 6-12 ms |
+| Llamada en caliente | 90-130 ms de principio a fin |
+| **Peor caso**: Lambda nueva y base dormida (6 min sin uso) | **3,2 s facturados** (3,0 s de ejecución y 0,2 s de arranque) |
+| Memoria usada | 132-138 MB de 512 MB |
+| Salida a internet sin VPC | Funciona: `api.voyageai.com` (405), `api.anthropic.com` (405) y `api.resend.com` (401), las respuestas esperadas sin clave |
+
+**Reservas:**
+- El peor caso (unos 3,2 s) supera el criterio de «unos 3 s». Mejora con conexiones reutilizadas (en caliente, 90-130 ms) y una Lambda de ejecución corta, pero la primera petición tras un rato sin tráfico será lenta. Con un coach que ya espera segundos por Claude es asumible; no lo es para una pantalla simple.
+- **Redis no se probó** (no hay ElastiCache). El límite de ritmo actual en Redis habría que sustituirlo, p. ej. por un contador en Postgres.
+- **Runtime, tiempo máximo y memoria** (Q5): los valores del ejemplo de la documentación (`nodejs24.x`, 15 s) y los usados aquí (512 MB, 30 s) funcionan; los topes reales de Lambda no están en la documentación de Amplify.
+- La plantilla de SAM de la documentación solo define `AMPLIFY_BACKEND_URL` y la clave publicable. Para conectar directamente a Postgres hay que añadir a la función `AMPLIFY_BACKEND_BRANCH_ARN`, `AMPLIFY_DATABASE_HOST`, `AMPLIFY_DATABASE_PORT` y `AMPLIFY_DATABASE_NAME` (el host y el puerto salen de `aws amplifygen3 branch get`) y los permisos `amplifygen3:Connect`, `amplifygen3:GetBranch` y `signin:CreateOAuth2Token`. La conexión entra como `amplify_admin`, sin RLS: el código tendría que aplicar sus propias comprobaciones por usuario.
+- En Windows el empaquetado falla por la longitud de ruta si `node_modules` está en una ruta larga; se desplegó desde `C:\Users\alber\spk-q5`.
+
+**Recursos creados para Q5 (borrar al terminar):** pila `spike-ping-probe-preview` (función, rol de ejecución) y el bucket gestionado de SAM (`aws-sam-cli-managed-default…`, pila `aws-sam-cli-managed-default`).
+
+## Q3, Q4 y Q6: lo que dice la documentación (sin probar todavía)
+
+- **Q3, vinculación por correo:** está desactivada por defecto. Se activa con `"account": { "accountLinking": { "enabled": true, "trustedProviders": ["google"] } }` en el bloque `auth`. Vincula solo si el usuario existente tiene el correo verificado (`aws amplifygen3 backend user edit --email-verified`) y Google lo da por verificado o está en `trustedProviders`; si no, el inicio de sesión falla con `account_not_linked`.
+- **Q4, usuarios sin contraseña:** desde código de servidor, `admin.createUser({ email, name, data: { emailVerified: true } })` sin contraseña (cliente creado con `createServerAdmin`). La CLI siempre pide contraseña (se puede usar una aleatoria). **Los hashes no se pueden importar:** se crea el usuario sin contraseña y se pide un restablecimiento (el enlace dura 3600 s por defecto).
+- **Q6, Google y dominio propio:** la URI de redirección que hay que registrar en Google es `<URL del backend>/auth/callback/google` (la URL de `aws amplifygen3 backend info`, no el dominio del frontend). En `amplify.jsonc`: `socialProviders.google.clientId` y `clientSecret: "${env:GOOGLE_CLIENT_SECRET}"` (secreto con `aws amplifygen3 var set GOOGLE_CLIENT_SECRET --secret --scope BACKEND`). Un dominio propio conectado al entorno ya es un origen de confianza sin `trustedOrigins`; `localhost` sí hay que añadirlo. Alta del dominio: `aws amplifygen3 domain add <dominio> --env production --dns-type manual` y `domain verify --watch`.
+- **Para probarlas en vivo** hacen falta dos cosas que son tuyas: un cliente OAuth de prueba en Google Cloud Console (con esa URI de redirección) y acceso al DNS de un subdominio de prueba.
 
 ## Fuentes
 
