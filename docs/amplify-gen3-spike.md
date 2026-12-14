@@ -76,7 +76,7 @@ El flujo actual usa Google Identity Services (token de ID verificado en Flask, v
 | Q3 | PASA | Con la vinculación activada y `trustedProviders: ["google"]`, entrar con Google con el mismo correo de un usuario de correo y contraseña verificado devolvió ese mismo id (`SrDiYW5…`) y no creó un segundo usuario. | Probado el 2026-12-14 con un cliente OAuth de prueba en producción. |
 | Q4 | pendiente | | |
 | Q5 | PASA con reservas | Ver «Q5: método y resultados» | 2026-12-13 |
-| Q6 | PASA PARCIALMENTE | Una SPA estática en `*.amplify.app` inició sesión con Google contra el backend `*.backend.amplify.app`, y la cookie de sesión funcionó entre ambos dominios. | Falta probar un dominio propio y `trustedOrigins`; hay que añadir la sesión con el frontend real de Vite. |
+| Q6 | PASA PARCIALMENTE | Una SPA estática en `*.amplify.app` inició sesión con Google contra el backend `*.backend.amplify.app`, y la cookie de sesión funcionó entre ambos dominios. | Dominio propio y `trustedOrigins` **no se probaron**, por decisión del usuario (innecesario; se verá con el dominio real en la Etapa 1). Riesgo residual: bajo, según la documentación. |
 
 ## Q1: método y bitácora
 
