@@ -73,10 +73,10 @@ El flujo actual usa Google Identity Services (token de ID verificado en Flask, v
 |---|---|---|---|
 | Q1 | en curso | Ver «Q1: método y bitácora» | 2026-12-13 |
 | Q2 | PASA | Ver «Q2: método y resultados» | 2026-12-14 |
-| Q3 | pendiente | | |
+| Q3 | PASA | Con la vinculación activada y `trustedProviders: ["google"]`, entrar con Google con el mismo correo de un usuario de correo y contraseña verificado devolvió ese mismo id (`SrDiYW5…`) y no creó un segundo usuario. | Probado el 2026-12-14 con un cliente OAuth de prueba en producción. |
 | Q4 | pendiente | | |
 | Q5 | PASA con reservas | Ver «Q5: método y resultados» | 2026-12-13 |
-| Q6 | pendiente | | |
+| Q6 | PASA PARCIALMENTE | Una SPA estática en `*.amplify.app` inició sesión con Google contra el backend `*.backend.amplify.app`, y la cookie de sesión funcionó entre ambos dominios. | Falta probar un dominio propio y `trustedOrigins`; hay que añadir la sesión con el frontend real de Vite. |
 
 ## Q1: método y bitácora
 
@@ -168,7 +168,15 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 
 **Recursos creados para Q5 (borrar al terminar):** pila `spike-ping-probe-preview` (función, rol de ejecución) y el bucket gestionado de SAM (`aws-sam-cli-managed-default…`, pila `aws-sam-cli-managed-default`).
 
-## Q3, Q4 y Q6: lo que dice la documentación (sin probar todavía)
+## Q3 y Q6: resultados (2026-12-14)
+
+- **Configuración usada** (`backend.auth` en `amplify.jsonc`): `socialProviders.google.clientId` + `clientSecret: "${env:GOOGLE_CLIENT_SECRET}"` y `account.accountLinking: { enabled: true, trustedProviders: ["google"] }`. El secreto se fijó con `var set --secret --scope BACKEND` leyendo de stdin.
+- **Método:** usuario creado con `backend user create --email … --email-verified` (contraseña aleatoria por stdin); una página estática desplegada en `*.amplify.app` llama a `POST /auth/sign-in/social` con la clave publicable y `credentials: "include"`, redirige a Google y, al volver, `GET /auth/get-session`.
+- **Resultado:** la sesión pertenece al usuario existente y `backend user list` sigue mostrando un solo usuario.
+- **Notas:** hace falta el encabezado `apikey` (clave publicable) en cada llamada a `/auth/*`; el estado del inicio de sesión va en una cookie, así que la URL de Google no se puede generar con curl y abrirla aparte. `backend user get` no admite el correo como argumento posicional.
+- **Q4 sigue solo en la documentación:** `admin.createUser` sin contraseña (cliente `createServerAdmin`), hashes no importables.
+
+## Q4: lo que dice la documentación (sin probar todavía)
 
 - **Q3, vinculación por correo:** está desactivada por defecto. Se activa con `"account": { "accountLinking": { "enabled": true, "trustedProviders": ["google"] } }` en el bloque `auth`. Vincula solo si el usuario existente tiene el correo verificado (`aws amplifygen3 backend user edit --email-verified`) y Google lo da por verificado o está en `trustedProviders`; si no, el inicio de sesión falla con `account_not_linked`.
 - **Q4, usuarios sin contraseña:** desde código de servidor, `admin.createUser({ email, name, data: { emailVerified: true } })` sin contraseña (cliente creado con `createServerAdmin`). La CLI siempre pide contraseña (se puede usar una aleatoria). **Los hashes no se pueden importar:** se crea el usuario sin contraseña y se pide un restablecimiento (el enlace dura 3600 s por defecto).
