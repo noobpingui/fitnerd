@@ -48,5 +48,11 @@ El spike probó seis preguntas en dos apps desechables (`spike-ping` y `spike-co
 - Sustituto de Redis para el límite de ritmo.
 - Dominio propio, `trustedOrigins` y correo desde dominio propio.
 
+## Seguimiento del ping de Q1 (retomar el 2026-12-15)
+- El cron de GitHub Actions (`17 */12 * * *`, repo privado `noobpingui/amplify-keepalive-spike`) **no se había ejecutado el 2026-12-14 a las 17:10 UTC**: la ejecución de las 12:17 UTC no aparecía (el workflow estaba `active` y bien configurado). Solo hay ejecuciones manuales (la de la noche anterior y otra lanzada a las 17:10 UTC).
+- **Primera comprobación:** `gh run list --repo noobpingui/amplify-keepalive-spike`. Si el cron ya corre solo, seguir como estaba.
+- **Si no corre:** cambiar el cron a cada 6 h; si sigue sin ejecutarse, crear una regla programada de EventBridge con un destino HTTP (`GET <backend>/health`). Crear recursos fuera de `amplifygen3` exige antes la aprobación del usuario. Anotar en este ADR que la fiabilidad del cron de GitHub es un riesgo para mantener vivo el backend en la etapa 3.
+- Al leer Q1 el 2026-12-21, mirar también el historial de ejecuciones del ping, no solo el estado de los backends.
+
 ## Limpieza al cerrar el spike
-Repo de GitHub `noobpingui/amplify-keepalive-spike`; apps `spike-ping` y `spike-control` (`aws amplifygen3 app delete --app <nombre> --yes`); pila `spike-ping-probe-preview` y el bucket gestionado de SAM; carpeta `C:\Users\alber\spk-q5`; cliente OAuth de prueba de Google Cloud (borrar o rotar su secreto); credenciales raíz del perfil `amplify-spike`.
+Pendiente: repo de GitHub `noobpingui/amplify-keepalive-spike`; apps `spike-ping` y `spike-control` (`aws amplifygen3 app delete --app <nombre> --yes`); credenciales raíz del perfil `amplify-spike`. Ya borrados el 2026-12-14: las pilas de SAM y su bucket, la carpeta `spk-q5` y el cliente OAuth de prueba de Google Cloud.
