@@ -71,7 +71,7 @@ El flujo actual usa Google Identity Services (token de ID verificado en Flask, v
 
 | # | Resultado | Evidencia | Fecha |
 |---|---|---|---|
-| Q1 | en curso | Ver «Q1: método y bitácora» | 2026-12-13 |
+| Q1 | NO CONCLUYENTE (releer el 2026-12-27) | Ver «Q1: método y bitácora» y «Q1: lectura del 2026-12-21» | 2026-12-21 |
 | Q2 | PASA | Ver «Q2: método y resultados» | 2026-12-14 |
 | Q3 | PASA | Con la vinculación activada y `trustedProviders: ["google"]`, entrar con Google con el mismo correo de un usuario de correo y contraseña verificado devolvió ese mismo id (`SrDiYW5…`) y no creó un segundo usuario. | Probado el 2026-12-14 con un cliente OAuth de prueba en producción. |
 | Q4 | PASA | `admin.createUser` sin contraseña y con `emailVerified: true` creó el usuario; entrar con Google le llevó a esa misma cuenta (mismo id, sin duplicado). El correo de restablecimiento llegó con el enlace correcto. | Probado el 2026-12-14. Los hashes de contraseña no se pueden importar: los usuarios de correo y contraseña tendrán que restablecerla. |
@@ -116,6 +116,23 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 **Qué se espera:** hacia el 2026-12-20 hay que comparar `Backend.Status` de ambas apps (`aws amplifygen3 app get`). Si `spike-control` está `PAUSED` y `spike-ping` sigue `READY`, Q1 PASA. Si las dos se pausan, FALLA (y no hay migración a Basic). Si ninguna se pausa, la regla documentada no se aplica como dice y se anota igual.
 
 **Limpieza al terminar el spike:** borrar el repositorio, y `aws amplifygen3 app delete --app spike-ping --yes` y lo mismo con `spike-control`.
+
+## Q1: lectura del 2026-12-21
+
+**Datos** (`aws amplifygen3 app get`, ~15:30 hora local):
+
+| App | `Backend.Status` | `Last used` |
+|---|---|---|
+| `spike-ping` | READY | 2026-12-21 15:15 |
+| `spike-control` | READY | **2026-12-20 02:45** |
+
+- El cron de GitHub Actions funcionó: 13 ejecuciones programadas con éxito entre el 15 y el 21 de diciembre; el hueco más largo fue de unas 20 h.
+- `spike-ping` sigue `READY` tras 7 días con el ping, pero la actividad de Q2 del 14/12 también la mantuvo viva, y sin un control válido no se puede atribuir al ping.
+- `spike-control` no recibió peticiones nuestras desde el 13/12, pero su `Last used` es del 20/12 02:45: algo que no se identificó (¿plataforma, copia de seguridad?) reinició su reloj. Solo habían pasado ~1,5 días sin uso, no 7, así que no sirve de control.
+
+**Veredicto: NO CONCLUYENTE.** Ni PASA ni FALLA.
+
+**Siguiente paso:** no tocar `spike-control`. Si nada la mueve, la pausa esperada es hacia el **2026-12-27 02:45**. Releer el 27 o 28 de diciembre: `spike-control` `PAUSED` y `spike-ping` `READY` = PASA; las dos pausadas = FALLA; `spike-control` movida otra vez por algo ajeno = la regla no se puede probar así y hay que decidir cómo seguir. Antes de leer, mirar también el historial del ping (`gh run list --repo noobpingui/amplify-keepalive-spike`).
 
 ## Q2: método y resultados
 
@@ -174,7 +191,7 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 - **Método:** usuario creado con `backend user create --email … --email-verified` (contraseña aleatoria por stdin); una página estática desplegada en `*.amplify.app` llama a `POST /auth/sign-in/social` con la clave publicable y `credentials: "include"`, redirige a Google y, al volver, `GET /auth/get-session`.
 - **Resultado:** la sesión pertenece al usuario existente y `backend user list` sigue mostrando un solo usuario.
 - **Notas:** hace falta el encabezado `apikey` (clave publicable) en cada llamada a `/auth/*`; el estado del inicio de sesión va en una cookie, así que la URL de Google no se puede generar con curl y abrirla aparte. `backend user get` no admite el correo como argumento posicional.
-- **Q4 sigue solo en la documentación:** `admin.createUser` sin contraseña (cliente `createServerAdmin`), hashes no importables.
+- **Q4 se probó después, el mismo día** (ver «Q4: resultados»): `admin.createUser` sin contraseña (cliente `createServerAdmin`); los hashes no se pueden importar.
 
 ## Q4: resultados (2026-12-14)
 
