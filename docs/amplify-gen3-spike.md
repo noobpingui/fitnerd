@@ -1,6 +1,6 @@
 # Spike de AWS Amplify Gen 3
 
-**Estado:** propuesta · **Rama:** `chore/amplify-gen3-spike` · **Fecha:** 2026-12-13
+**Estado:** cerrado (ADR-0039 aceptada el 2026-12-27) · **Rama:** `chore/amplify-gen3-spike` · **Fecha:** 2026-12-13
 
 ## Objetivo
 
@@ -71,7 +71,7 @@ El flujo actual usa Google Identity Services (token de ID verificado en Flask, v
 
 | # | Resultado | Evidencia | Fecha |
 |---|---|---|---|
-| Q1 | NO CONCLUYENTE (releer el 2026-12-27) | Ver «Q1: método y bitácora» y «Q1: lectura del 2026-12-21» | 2026-12-21 |
+| Q1 | PASA | Ver «Q1: método y bitácora» y «Q1: lectura del 2026-12-27» | 2026-12-27 |
 | Q2 | PASA | Ver «Q2: método y resultados» | 2026-12-14 |
 | Q3 | PASA | Con la vinculación activada y `trustedProviders: ["google"]`, entrar con Google con el mismo correo de un usuario de correo y contraseña verificado devolvió ese mismo id (`SrDiYW5…`) y no creó un segundo usuario. | Probado el 2026-12-14 con un cliente OAuth de prueba en producción. |
 | Q4 | PASA | `admin.createUser` sin contraseña y con `emailVerified: true` creó el usuario; entrar con Google le llevó a esa misma cuenta (mismo id, sin duplicado). El correo de restablecimiento llegó con el enlace correcto. | Probado el 2026-12-14. Los hashes de contraseña no se pueden importar: los usuarios de correo y contraseña tendrán que restablecerla. |
@@ -133,6 +133,23 @@ Ambas se desplegaron el 2026-12-13 hacia las 16:58-17:00 (hora local, UTC-6), en
 **Veredicto: NO CONCLUYENTE.** Ni PASA ni FALLA.
 
 **Siguiente paso:** no tocar `spike-control`. Si nada la mueve, la pausa esperada es hacia el **2026-12-27 02:45**. Releer el 27 o 28 de diciembre: `spike-control` `PAUSED` y `spike-ping` `READY` = PASA; las dos pausadas = FALLA; `spike-control` movida otra vez por algo ajeno = la regla no se puede probar así y hay que decidir cómo seguir. Antes de leer, mirar también el historial del ping (`gh run list --repo noobpingui/amplify-keepalive-spike`).
+
+## Q1: lectura del 2026-12-27
+
+**Datos** (`aws amplifygen3 app get`, hacia las 14:00 hora local):
+
+| App | `Backend.Status` | `LastUsedAt` |
+|---|---|---|
+| `spike-ping` | READY | 2026-12-27 12:15 |
+| `spike-control` | **PAUSED** | 2026-12-20 02:45 |
+
+- El cron siguió corriendo sin fallos hasta hoy (última ejecución, 18:03 UTC del 27).
+- `spike-control` se pausó al cumplirse 7 días desde su último uso.
+- `spike-ping` sigue activo. Su último uso conocido aparte del ping es del 14/12, así que lleva más de 8 días solo con el ping, que es el criterio de Q1.
+
+**Veredicto: PASA.** Un `GET /health` cada 12 h evita la pausa del plan Basic.
+
+**Reservas:** no se identificó qué movió el reloj de `spike-control` el 20/12. No se probó `backend resume` ni cómo responde un backend pausado. La regla puede cambiar sin aviso y GitHub no garantiza la puntualidad de sus crons.
 
 ## Q2: método y resultados
 
